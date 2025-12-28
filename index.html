@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎮 Tetris Canvas - JacLab DAW</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: system-ui, sans-serif; 
+            background: #0a1a0a; 
+            color: #e0ffe0; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            min-height: 100vh; 
+            padding: 20px;
+        }
+        .game-container { 
+            background: rgba(0,20,10,0.9); 
+            border: 2px solid #0f3; 
+            border-radius: 16px; 
+            padding: 30px; 
+            text-align: center;
+        }
+        canvas { 
+            border: 2px solid #0f3; 
+            background: #000; 
+            border-radius: 8px; 
+            box-shadow: 0 0 20px rgba(0,255,0,0.3);
+        }
+        .score { font-size: 24px; font-weight: bold; color: #0f3; margin: 20px 0; }
+        .controles { 
+            background: rgba(0,255,0,0.1); 
+            border-radius: 12px; 
+            padding: 20px; 
+            margin-top: 20px;
+        }
+        @media (max-width: 600px) { canvas { width: 300px; height: 600px; } }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🎮 Tetris Canvas DAW</h1>
+        <div class="score">Puntuación: <span id="score">0</span></div>
+        <canvas id="tetris" width="300" height="600"></canvas>
+        <div class="controles">
+            <p>← → Mover | ↓ Bajar | ↑ Rotar | SPACE Pausa</p>
+            <p><small>Canvas API • Game Loop • Colisiones • DAW Avanzado</small></p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+
+        // Tablero 10x20
+        const tablero = Array(20).fill().map(() => Array(10).fill(0));
+        let score = 0;
+        let dropTime = 0;
+        let dropInterval = 1000;
+        let gamePaused = false;
+
+        // Piezas Tetris
+        const piezas = [
+            [[1,1,1,1]], // I
+            [[1,1],[1,1]], // O
+            [[1,1,1],[0,1,0]], // T
+            [[0,1,1],[1,1,0]], // S
+            [[1,1,0],[0,1,1]], // Z
+            [[1,1,1],[1,0,0]], // J
+            [[1,1,1],[0,0,1]]  // L
+        ];
+
+        let piezaActual = {
+            x: 3,
+            y: 0,
+            forma: Math.floor(Math.random() * piezas.length),
+            rotacion: 0
+        };
+
+        // Dibujar pieza
+        function dibujarPieza() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Tablero
+            for (let y = 0; y < tablero.length; y++) {
+                for (let x = 0; x < tablero[y].length; x++) {
+                    if (tablero[y][x]) {
+                        ctx.fillStyle = colores[tablero[y][x]];
+                        ctx.fillRect(x * 30, y * 30, 28, 28);
+                        ctx.strokeStyle = '#0f3';
+                        ctx.strokeRect(x * 30, y * 30, 28, 28);
+                    }
+                }
+            }
+
+            // Pieza actual
+            const forma = rotarPieza(piezaActual);
+            for (let y = 0; y < forma.length; y++) {
+                for (let x = 0; x < forma[y].length; x++) {
+                    if (forma[y][x]) {
+                        ctx.fillStyle = colores[piezaActual.forma + 1];
+                        ctx.fillRect((piezaActual.x + x) * 30, (piezaActual.y + y) * 30, 28, 28);
+                        ctx.strokeStyle = '#0f3';
+                        ctx.strokeRect((piezaActual.x + x) * 30, (piezaActual.y + y) * 30, 28, 28);
+                    }
+                }
+            }
+        }
+
+        // Colores piezas
+        const colores = ['#000', '#0f3', '#0f0', '#3f3', '#6f6', '#9f9', '#afa', '#dfd'];
+
+        // Rotar pieza
+        function rotarPieza(pieza) {
+            const rotaciones = [];
+            for (let r = 0; r < 4; r++) {
+                rotaciones.push(rotar(rotaciones[r-1] || piezas[pieza.forma]));
+            }
+            return rotaciones[pieza.rotacion];
+        }
+
+        function rotar(forma) {
+            const nueva = Array(forma[0].length).fill().map(() => Array(forma.length).fill(0));
+            for (let y = 0; y < forma.length; y++) {
+                for (let x = 0; x < forma[y].length; x++) {
+                    nueva[x][forma.length - 1 - y] = forma[y][x];
+                }
+            }
+            return nueva;
+        }
+
+        // Game loop
+        function actualizar(tiempo = 0) {
+            if (gamePaused) {
+                requestAnimationFrame(actualizar);
+                return;
+            }
+
+            const deltaTime = tiempo - dropTime;
+            if (deltaTime > dropInterval) {
+                piezaActual.y++;
+                dropTime = tiempo;
+            }
+
+            if (colision(piezaActual)) {
+                piezaActual.y--;
+                fijarPieza();
+                limpiarLineas();
+                piezaActual = { x: 3, y: 0, forma: Math.floor(Math.random() * piezas.length), rotacion: 0 };
+                if (colision(piezaActual)) {
+                    alert('¡GAME OVER! Puntuación: ' + score);
+                    tablero.forEach((row, y) => row.fill(0));
+                    score = 0;
+                }
+            }
+
+            dibujarPieza();
+            requestAnimationFrame(actualizar);
+        }
+
+        function colision(pieza) {
+            const forma = rotarPieza(pieza);
+            for (let y = 0; y < forma.length; y++) {
+                for (let x = 0; x < forma[y].length; x++) {
+                    if (forma[y][x]) {
+                        if (pieza.y + y >= 20 || pieza.x + x < 0 || pieza.x + x >= 10 || 
+                            (pieza.y + y >= 0 && tablero[pieza.y + y][pieza.x + x])) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function fijarPieza() {
+            const forma = rotarPieza(piezaActual);
+            for (let y = 0; y < forma.length; y++) {
+                for (let x = 0; x < forma[y].length; x++) {
+                    if (forma[y][x] && piezaActual.y + y >= 0) {
+                        tablero[piezaActual.y + y][piezaActual.x + x] = piezaActual.forma + 1;
+                    }
+                }
+            }
+        }
+
+        function limpiarLineas() {
+            for (let y = tablero.length - 1; y >= 0; y--) {
+                if (tablero[y].every(cell => cell)) {
+                    tablero.splice(y, 1);
+                    tablero.unshift(Array(10).fill(0));
+                    score += 100;
+                    scoreElement.textContent = score;
+                }
+            }
+        }
+
+        // Controles
+        document.addEventListener('keydown', e => {
+            if (e.key === 'ArrowLeft' && !colision({...piezaActual, x: piezaActual.x - 1})) {
+                piezaActual.x--;
+            }
+            if (e.key === 'ArrowRight' && !colision({...piezaActual, x: piezaActual.x + 1})) {
+                piezaActual.x++;
+            }
+            if (e.key === 'ArrowDown') {
+                piezaActual.y++;
+            }
+            if (e.key === 'ArrowUp') {
+                const nuevaRot = (piezaActual.rotacion + 1) % 4;
+                if (!colision({...piezaActual, rotacion: nuevaRot})) {
+                    piezaActual.rotacion = nuevaRot;
+                }
+            }
+            if (e.key === ' ') {
+                gamePaused = !gamePaused;
+            }
+        });
+
+        actualizar();
+    </script>
+</body>
+</html>
